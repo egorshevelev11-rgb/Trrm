@@ -21,6 +21,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NeonForge-NRO
-          path: build/NeonForge.nro
+          path: NeonForge.nro
           if-no-files-found: error
           retention-days: 30
