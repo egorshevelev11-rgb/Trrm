@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
+#include <cstdio>
 static constexpr int W=1280,H=720,N=4,S=16;
 static bool pat[N][S]{},playing=false,delayOn=false,driveOn=true,spaceOn=false;
 static int bpm=145,page=0,selected=0;
@@ -27,7 +28,7 @@ static void card(SDL_Renderer*r,int x,int y,int w,int h){box(r,x,y,w,h,17,27,43)
 static void btn(SDL_Renderer*r,int x,int y,int w,int h,bool on){box(r,x,y,w,h,on?0:26,on?155:46,on?139:66);edge(r,x,y,w,h,on?0:58,on?235:85,on?220:110);}
 static void draw(SDL_Renderer*r){box(r,0,0,W,H,7,12,23);box(r,0,0,W,91,12,22,37);box(r,0,88,W,3,0,225,205);
 label(r,28,25,"NEONFORGE",5,{80,245,225,255});label(r,32,63,"POCKET STUDIO",2,{120,165,190,255});
-card(r,850,18,390,56);label(r,870,39,"BPM",3,{150,190,205,255});btn(r,940,27,55,38,false);label(r,953,40,"-",3,{255,255,255,255});label(r,1010,38,"145",4,{245,255,255,255});btn(r,1090,27,55,38,false);label(r,1104,40,"+",3,{255,255,255,255});btn(r,1160,27,65,38,playing);
+card(r,850,18,390,56);label(r,870,39,"BPM",3,{150,190,205,255});btn(r,940,27,55,38,false);label(r,953,40,"-",3,{255,255,255,255});char bpmText[8];std::snprintf(bpmText,sizeof(bpmText),"%d",bpm);label(r,1010,38,bpmText,4,{245,255,255,255});btn(r,1090,27,55,38,false);label(r,1104,40,"+",3,{255,255,255,255});btn(r,1160,27,65,38,playing);
 if(page==0){label(r,28,115,"STEP GRID",3,{110,180,195,255});const int col[4][3]={{0,220,195},{60,145,255},{175,100,255},{255,130,80}};int top=155,left=180,cw=59,g=8,ch=91;for(int n=0;n<N;n++){int y=top+n*105;card(r,24,y,140,ch);box(r,39,y+18,5,55,col[n][0],col[n][1],col[n][2]);label(r,56,y+29,n==0?"KICK":n==1?"SNARE":n==2?"HAT":"808",3,{220,240,250,255});for(int s=0;s<S;s++){int x=left+s*(cw+g);bool on=pat[n][s];box(r,x,y,cw,ch,on?col[n][0]/2+5:22,on?col[n][1]/2+15:37,on?col[n][2]/2+20:55);edge(r,x,y,cw,ch,s==selected?230:45,s==selected?255:70,s==selected?255:90);if(on)box(r,x+9,y+33,cw-18,24,col[n][0],col[n][1],col[n][2]);}}card(r,24,590,1232,75);label(r,48,620,"PATTERN A",3,{110,180,195,255});btn(r,240,605,130,44,false);label(r,265,620,"CLEAR",3,{230,240,245,255});label(r,430,620,"TOUCH STEPS TO BUILD YOUR BEAT",3,{130,185,200,255});}
 else if(page==1){label(r,28,120,"CHANNEL MIXER",3,{110,180,195,255});for(int n=0;n<4;n++){int x=42+n*300;card(r,x,170,260,470);label(r,x+25,195,n==0?"KICK":n==1?"SNARE":n==2?"HAT":"808",4,{220,240,250,255});box(r,x+40,270,180,270,23,37,53);int yy=520-(int)(level[n]*210);box(r,x+30,yy,200,24,0,220,200);box(r,x+40,558,180,6,40,65,80);}}
 else if(page==2){label(r,28,120,"FUTURE FX MODULES",3,{110,180,195,255});bool v[3]={delayOn,driveOn,spaceOn};for(int i=0;i<3;i++){int x=35+i*410;card(r,x,190,370,370);label(r,x+25,225,i==0?"STEREO DELAY":i==1?"HYPER DRIVE":"DREAM SPACE",3,{225,240,250,255});box(r,x+25,290,320,120,23,40,59);for(int k=0;k<8;k++)box(r,x+42+k*36,350-(k%4)*12,18,30,0,150+k*8,170+k*5);btn(r,x+25,465,320,58,v[i]);label(r,x+115,486,v[i]?"ACTIVE":"BYPASS",3,{255,255,255,255});}}
