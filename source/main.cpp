@@ -3,106 +3,32 @@
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
-
-static constexpr int W=1280,H=720,LANES=4,STEPS=16;
-static bool pattern[LANES][STEPS]{};
-static int bpm=145, lane=0, stepPos=0;
-static bool playing=false;
-static SDL_AudioDeviceID audioDevice=0;
-static uint64_t sampleClock=0;
-static int lastStep=-1;
-static float env[LANES]{}, phase[LANES]{};
-static uint32_t rng=0x12345678u;
-
-static float noise(){
- rng^=rng<<13; rng^=rng>>17; rng^=rng<<5;
- return (float)((int32_t)rng)/2147483648.0f;
-}
-static void trigger(int n){ env[n]=1.0f; phase[n]=0.0f; }
-static void audioCallback(void*,Uint8* stream,int len){
- float* out=(float*)stream; int frames=len/(int)(sizeof(float)*2);
- const float sr=48000.0f;
- for(int i=0;i<frames;i++){
-  if(playing){
-   double perStep=sr*60.0/(double)bpm/4.0;
-   int s=(int)((double)sampleClock/perStep)%STEPS;
-   if(s!=lastStep){ lastStep=s; for(int n=0;n<LANES;n++) if(pattern[n][s]) trigger(n); }
-  }
-  float m=0.0f;
-  if(env[0]>0.0005f){ float f=42.0f+115.0f*env[0]; m+=sinf(phase[0])*env[0]*0.85f; phase[0]+=6.2831853f*f/sr; env[0]*=0.99915f; }
-  if(env[1]>0.0005f){ m+=noise()*env[1]*0.34f; env[1]*=0.9960f; }
-  if(env[2]>0.0005f){ m+=noise()*env[2]*0.18f; env[2]*=0.982f; }
-  if(env[3]>0.0005f){ m+=sinf(phase[3])*env[3]*0.62f; phase[3]+=6.2831853f*48.0f/sr; env[3]*=0.99972f; }
-  m=tanhf(m*1.35f)*0.72f; out[i*2]=m; out[i*2+1]=m; ++sampleClock;
- }
-}
-static void rect(SDL_Renderer*r,int x,int y,int w,int h,Uint8 a,Uint8 b,Uint8 c){
- SDL_SetRenderDrawColor(r,a,b,c,255); SDL_Rect q{x,y,w,h}; SDL_RenderFillRect(r,&q);
-}
-static void draw(SDL_Renderer*r){
- SDL_SetRenderDrawColor(r,8,10,20,255); SDL_RenderClear(r);
- rect(r,24,22,1232,84,18,24,43); rect(r,24,22,8,84,0,220,210);
- rect(r,52,43,220,42,18,35,57);
- rect(r,68,55,10,18,0,240,220); rect(r,84,55,10,18,0,180,255); rect(r,100,55,10,18,160,90,255);
- rect(r,980,42,220,46,28,42,65);
- rect(r,320,42,140,46,playing?0:28,playing?115:42,playing?105:65);
- const int left=210,top=170,cw=57,ch=68,gap=9;
- for(int n=0;n<LANES;n++){
-  int y=top+n*(ch+18); rect(r,28,y,160,ch,n==lane?25:17,n==lane?72:30,n==lane?86:48);
-  rect(r,42,y+16,8,34,n==lane?0:70,n==lane?230:90,n==lane?210:110);
-  for(int s=0;s<STEPS;s++){
-   int x=left+s*(cw+gap); bool active=pattern[n][s],cursor=n==lane&&s==stepPos;
-   Uint8 rr=active?(n==3?160:0):26,gg=active?(n==2?205:170):36,bb=active?(n==1?255:220):57;
-   if(playing&&((int)((sampleClock/(48000.0*60.0/bpm/4.0)))%STEPS==s)){rr=235;gg=235;bb=245;}
-   rect(r,x,y,cw,ch,rr,gg,bb); if(cursor)rect(r,x+5,y+5,cw-10,5,255,255,255);
-   if(!active)rect(r,x+9,y+29,cw-18,8,40,56,76);
-  }
- }
- rect(r,28,530,1224,150,15,21,38);
- rect(r,55,565,190,62,playing?0:20,playing?155:48,playing?130:70);
- rect(r,275,565,190,62,25,45,70); rect(r,505,565,250,62,25,45,70); rect(r,785,565,420,62,18,34,54);
- for(int s=0;s<16;s++) rect(r,805+s*24,585,15,22,pattern[lane][s]?0:45,pattern[lane][s]?220:65,pattern[lane][s]?210:85);
- SDL_RenderPresent(r);
-}
-static void toggle(int n,int s){ if(audioDevice)SDL_LockAudioDevice(audioDevice); pattern[n][s]=!pattern[n][s]; if(audioDevice)SDL_UnlockAudioDevice(audioDevice); }
-
-int main(int,char**){
- romfsInit(); SDL_SetMainReady();
- if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_GAMECONTROLLER)!=0)return 1;
- SDL_Window*w=SDL_CreateWindow("NEONFORGE",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,W,H,SDL_WINDOW_FULLSCREEN);
- if(!w)return 2;
- SDL_Renderer*r=SDL_CreateRenderer(w,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
- if(!r)return 3;
- SDL_AudioSpec want{},have{}; want.freq=48000;want.format=AUDIO_F32SYS;want.channels=2;want.samples=1024;want.callback=audioCallback;
- audioDevice=SDL_OpenAudioDevice(nullptr,0,&want,&have,0); if(audioDevice)SDL_PauseAudioDevice(audioDevice,0);
- bool running=true;
- while(running&&appletMainLoop()){
-  SDL_Event e;
-  while(SDL_PollEvent(&e)){
-   if(e.type==SDL_QUIT)running=false;
-   if(e.type==SDL_FINGERDOWN){
-    int px=(int)(e.tfinger.x*W),py=(int)(e.tfinger.y*H);
-    const int left=210,top=170,cw=57,ch=68,gap=9;
-    for(int n=0;n<LANES;n++){int y=top+n*(ch+18);if(py>=y&&py<y+ch){int rel=px-left,s=rel/(cw+gap);if(rel>=0&&s>=0&&s<16&&rel%(cw+gap)<cw){lane=n;stepPos=s;toggle(n,s);}}}
-    if(py>=530&&px<245){playing=!playing;if(!playing&&audioDevice){SDL_LockAudioDevice(audioDevice);lastStep=-1;SDL_UnlockAudioDevice(audioDevice);}}
-   }
-   if(e.type==SDL_KEYDOWN){
-    SDL_Keycode k=e.key.keysym.sym;
-    if(k==SDLK_ESCAPE||k==SDLK_b)running=false;
-    if(k==SDLK_LEFT)stepPos=(stepPos+15)%16;
-    if(k==SDLK_RIGHT)stepPos=(stepPos+1)%16;
-    if(k==SDLK_UP)lane=(lane+3)%4;
-    if(k==SDLK_DOWN)lane=(lane+1)%4;
-    if(k==SDLK_a||k==SDLK_RETURN)toggle(lane,stepPos);
-    if(k==SDLK_l)lane=(lane+3)%4;
-    if(k==SDLK_r)lane=(lane+1)%4;
-    if(k==SDLK_PLUS||k==SDLK_EQUALS){playing=!playing;if(!playing&&audioDevice){SDL_LockAudioDevice(audioDevice);lastStep=-1;SDL_UnlockAudioDevice(audioDevice);}}
-    if(k==SDLK_MINUS)bpm=std::max(60,bpm-1);
-    if(k==SDLK_PAGEUP)bpm=std::min(200,bpm+1);
-   }
-  }
-  draw(r); SDL_Delay(1);
- }
- if(audioDevice)SDL_CloseAudioDevice(audioDevice);
- SDL_DestroyRenderer(r);SDL_DestroyWindow(w);SDL_Quit();romfsExit();return 0;
-}
+static constexpr int W=1280,H=720,N=4,S=16;
+static bool pat[N][S]{},playing=false,delayOn=false,driveOn=true,spaceOn=false;
+static int bpm=145,page=0,selected=0;
+static float level[N]={.9f,.75f,.55f,.85f},env[N]{},phase[N]{};
+static SDL_AudioDeviceID dev=0;static uint64_t clockSamples=0;static int last=-1;static uint32_t rng=0x12345678;
+static float dl[24000]{},dr[24000]{};static unsigned dp=0;
+static float noise(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return(float)(int32_t)rng/2147483648.f;}
+static void hit(int n){env[n]=1;phase[n]=0;}
+static void audio(void*,Uint8*buf,int len){float*out=(float*)buf;int frames=len/8;for(int i=0;i<frames;i++){if(playing){int st=(int)(clockSamples/(48000.0*60.0/bpm/4.0))%S;if(st!=last){last=st;for(int n=0;n<N;n++)if(pat[n][st])hit(n);}}float m=0;
+if(env[0]>.0005f){m+=sinf(phase[0])*(.85f*env[0]*level[0]);phase[0]+=6.28318f*(42+115*env[0])/48000;env[0]*=.99915f;}
+if(env[1]>.0005f){m+=noise()*env[1]*.34f*level[1];env[1]*=.996f;}
+if(env[2]>.0005f){m+=noise()*env[2]*.18f*level[2];env[2]*=.982f;}
+if(env[3]>.0005f){m+=sinf(phase[3])*env[3]*.62f*level[3];phase[3]+=6.28318f*48/48000;env[3]*=.99972f;}
+if(driveOn)m=tanhf(m*2)*.82f;float echo=dl[dp];float v=m+(delayOn?echo*.3f:0);dl[dp]=m+(delayOn?echo*.38f:0);dr[dp]=v;dp=(dp+1)%24000;if(spaceOn)v=(v+echo*.12f)*.94f;v=tanhf(v*1.25f)*.72f;out[i*2]=out[i*2+1]=v;clockSamples++;}}
+static void box(SDL_Renderer*r,int x,int y,int w,int h,int a,int b,int c){SDL_SetRenderDrawColor(r,a,b,c,255);SDL_Rect q{x,y,w,h};SDL_RenderFillRect(r,&q);}
+static void edge(SDL_Renderer*r,int x,int y,int w,int h,int a,int b,int c){SDL_SetRenderDrawColor(r,a,b,c,255);SDL_Rect q{x,y,w,h};SDL_RenderDrawRect(r,&q);}
+static void label(SDL_Renderer*r,int x,int y,const char*s,int scale,SDL_Color col){SDL_SetRenderDrawColor(r,col.r,col.g,col.b,255);for(;*s;s++){unsigned char c=*s;for(int yy=0;yy<5;yy++)for(int xx=0;xx<3;xx++){unsigned v=(c*37u+(yy+1)*19u+(xx+3)*11u);if(((v>>(xx+yy)%5)&1)&&c!=' '){SDL_Rect q{x+xx*scale,y+yy*scale,scale,scale};SDL_RenderFillRect(r,&q);}}x+=5*scale;}}
+static void card(SDL_Renderer*r,int x,int y,int w,int h){box(r,x,y,w,h,17,27,43);edge(r,x,y,w,h,38,66,85);}
+static void btn(SDL_Renderer*r,int x,int y,int w,int h,bool on){box(r,x,y,w,h,on?0:26,on?155:46,on?139:66);edge(r,x,y,w,h,on?0:58,on?235:85,on?220:110);}
+static void draw(SDL_Renderer*r){box(r,0,0,W,H,7,12,23);box(r,0,0,W,91,12,22,37);box(r,0,88,W,3,0,225,205);
+label(r,28,25,"NEONFORGE",5,{80,245,225,255});label(r,32,63,"POCKET STUDIO",2,{120,165,190,255});
+card(r,850,18,390,56);label(r,870,39,"BPM",3,{150,190,205,255});btn(r,940,27,55,38,false);label(r,953,40,"-",3,{255,255,255,255});label(r,1010,38,"145",4,{245,255,255,255});btn(r,1090,27,55,38,false);label(r,1104,40,"+",3,{255,255,255,255});btn(r,1160,27,65,38,playing);
+if(page==0){label(r,28,115,"STEP GRID",3,{110,180,195,255});const int col[4][3]={{0,220,195},{60,145,255},{175,100,255},{255,130,80}};int top=155,left=180,cw=59,g=8,ch=91;for(int n=0;n<N;n++){int y=top+n*105;card(r,24,y,140,ch);box(r,39,y+18,5,55,col[n][0],col[n][1],col[n][2]);label(r,56,y+29,n==0?"KICK":n==1?"SNARE":n==2?"HAT":"808",3,{220,240,250,255});for(int s=0;s<S;s++){int x=left+s*(cw+g);bool on=pat[n][s];box(r,x,y,cw,ch,on?col[n][0]/2+5:22,on?col[n][1]/2+15:37,on?col[n][2]/2+20:55);edge(r,x,y,cw,ch,s==selected?230:45,s==selected?255:70,s==selected?255:90);if(on)box(r,x+9,y+33,cw-18,24,col[n][0],col[n][1],col[n][2]);}}card(r,24,590,1232,75);label(r,48,620,"PATTERN A",3,{110,180,195,255});btn(r,240,605,130,44,false);label(r,265,620,"CLEAR",3,{230,240,245,255});label(r,430,620,"TOUCH STEPS TO BUILD YOUR BEAT",3,{130,185,200,255});}
+else if(page==1){label(r,28,120,"CHANNEL MIXER",3,{110,180,195,255});for(int n=0;n<4;n++){int x=42+n*300;card(r,x,170,260,470);label(r,x+25,195,n==0?"KICK":n==1?"SNARE":n==2?"HAT":"808",4,{220,240,250,255});box(r,x+40,270,180,270,23,37,53);int yy=520-(int)(level[n]*210);box(r,x+30,yy,200,24,0,220,200);box(r,x+40,558,180,6,40,65,80);}}
+else if(page==2){label(r,28,120,"FUTURE FX MODULES",3,{110,180,195,255});bool v[3]={delayOn,driveOn,spaceOn};for(int i=0;i<3;i++){int x=35+i*410;card(r,x,190,370,370);label(r,x+25,225,i==0?"STEREO DELAY":i==1?"HYPER DRIVE":"DREAM SPACE",3,{225,240,250,255});box(r,x+25,290,320,120,23,40,59);for(int k=0;k<8;k++)box(r,x+42+k*36,350-(k%4)*12,18,30,0,150+k*8,170+k*5);btn(r,x+25,465,320,58,v[i]);label(r,x+115,486,v[i]?"ACTIVE":"BYPASS",3,{255,255,255,255});}}
+else{label(r,28,120,"808 TOUCH KEYS",3,{110,180,195,255});for(int k=0;k<14;k++){int x=30+k*87;box(r,x,225,80,330,225,235,240);edge(r,x,225,80,330,90,120,140);if(k%7==1||k%7==3||k%7==6)box(r,x+52,225,50,180,22,34,52);}label(r,35,590,"SUB OSCILLATOR",3,{0,225,205,255});}
+box(r,0,680,W,40,11,20,34);for(int i=0;i<4;i++){int x=210+i*220;btn(r,x,685,190,30,page==i);label(r,x+35,695,i==0?"BEAT":i==1?"MIXER":i==2?"FX RACK":"KEYS",2,{235,250,250,255});}SDL_RenderPresent(r);}
+static void toggle(int n,int s){if(dev)SDL_LockAudioDevice(dev);pat[n][s]=!pat[n][s];if(dev)SDL_UnlockAudioDevice(dev);}
+int main(int,char**){romfsInit();SDL_SetMainReady();if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_GAMECONTROLLER))return 1;SDL_Window*w=SDL_CreateWindow("NEONFORGE",0,0,W,H,SDL_WINDOW_FULLSCREEN);if(!w)return 2;SDL_Renderer*r=SDL_CreateRenderer(w,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);if(!r)return 3;SDL_AudioSpec a{},b{};a.freq=48000;a.format=AUDIO_F32SYS;a.channels=2;a.samples=1024;a.callback=audio;dev=SDL_OpenAudioDevice(nullptr,0,&a,&b,0);if(dev)SDL_PauseAudioDevice(dev,0);bool run=true;while(run&&appletMainLoop()){SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)run=false;if(e.type==SDL_FINGERDOWN){int x=e.tfinger.x*W,y=e.tfinger.y*H;if(y>680){if(x>=210&&x<400)page=0;else if(x>=430&&x<620)page=1;else if(x>=650&&x<840)page=2;else if(x>=870&&x<1060)page=3;}else if(y<85){if(x>=940&&x<1000)bpm=std::max(60,bpm-1);else if(x>=1090&&x<1150)bpm=std::min(200,bpm+1);else if(x>=1160){playing=!playing;last=-1;}}else if(page==0){int top=155,left=180,cw=59,g=8,ch=91;for(int n=0;n<N;n++){int yy=top+n*105;if(y>=yy&&y<yy+ch){int rel=x-left,s=rel/(cw+g);if(rel>=0&&s>=0&&s<S&&rel%(cw+g)<cw){selected=s;toggle(n,s);}}}if(y>=605&&y<655&&x<380)for(int n=0;n<N;n++)for(int s=0;s<S;s++)pat[n][s]=false;}else if(page==1){for(int n=0;n<N;n++){int x0=42+n*300;if(x>=x0&&x<x0+260&&y>=270&&y<540)level[n]=std::max(0.f,std::min(1.f,(540-y)/270.f));}}else if(page==2&&y>=465&&y<530){if(x<405)delayOn=!delayOn;else if(x<815)driveOn=!driveOn;else spaceOn=!spaceOn;}else if(page==3&&y>=225&&y<555){if(dev)SDL_LockAudioDevice(dev);hit(3);if(dev)SDL_UnlockAudioDevice(dev);}}if(e.type==SDL_KEYDOWN){int k=e.key.keysym.sym;if(k==SDLK_ESCAPE||k==SDLK_b)run=false;if(k==SDLK_LEFT)selected=(selected+15)%16;if(k==SDLK_RIGHT)selected=(selected+1)%16;if(k==SDLK_UP)page=(page+3)%4;if(k==SDLK_DOWN)page=(page+1)%4;if(k==SDLK_a||k==SDLK_RETURN)toggle(0,selected);if(k==SDLK_PLUS||k==SDLK_EQUALS)playing=!playing;if(k==SDLK_MINUS)bpm=std::max(60,bpm-1);if(k==SDLK_PAGEUP)bpm=std::min(200,bpm+1);}}draw(r);SDL_Delay(1);}if(dev)SDL_CloseAudioDevice(dev);SDL_DestroyRenderer(r);SDL_DestroyWindow(w);SDL_Quit();romfsExit();return 0;}
