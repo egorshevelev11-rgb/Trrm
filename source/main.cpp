@@ -7,7 +7,8 @@
 static constexpr int W=1280,H=720,N=4,S=16;
 static bool pat[N][S]{},notes[12][S]{},playing=false,delayOn=false,driveOn=true,spaceOn=false;
 static int bpm=145,page=0,selected=0,noteLength=2,dragStart=-1,dragRow=-1;
-static float level[N]={.9f,.75f,.55f,.85f},env[N]{},phase[N]{},cutoff=.85f,filterState=0,synthFreq=110;static int soundType[N]={0,0,0,0};static uint64_t noteOff=0;
+static float level[N]={.9f,.75f,.55f,.85f},env[N]{},phase[N]{},cutoff=.85f,filterState=0,synthFreq=110;static int soundType[N]={0,0,0,0};
+static float character=.48f,warp=.22f,fat=.62f,crunch=.18f,space=.25f,air=.35f;static uint64_t noteOff=0;
 static SDL_AudioDeviceID dev=0;static uint64_t clockSamples=0;static int last=-1;static uint32_t rng=0x12345678;
 static float dl[24000]{},dr[24000]{};static unsigned dp=0;
 static float noise(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return(float)(int32_t)rng/2147483648.f;}
@@ -16,8 +17,8 @@ static void audio(void*,Uint8*buf,int len){float*out=(float*)buf;int frames=len/
 if(env[0]>.0005f){m+=sinf(phase[0])*(.85f*env[0]*level[0]);phase[0]+=6.28318f*((soundType[0]==0?42:soundType[0]==1?55:soundType[0]==2?35:70)+115*env[0])/48000;env[0]*=(soundType[0]==2?.997f:.99915f);}
 if(env[1]>.0005f){m+=noise()*env[1]*(soundType[1]==1?.5f:.34f)*level[1];env[1]*=(soundType[1]==2?.99f:.996f);}
 if(env[2]>.0005f){m+=noise()*env[2]*(soundType[2]==1?.28f:.18f)*level[2];env[2]*=(soundType[2]==2?.95f:.982f);}
-if(env[3]>.0005f){m+=sinf(phase[3])*env[3]*.62f*level[3];phase[3]+=6.28318f*synthFreq/48000;env[3]*=.99972f;}filterState+=(m-filterState)*std::max(.002f,std::min(.99f,cutoff));m=filterState;
-if(driveOn)m=tanhf(m*2)*.82f;float echo=dl[dp];float v=m+(delayOn?echo*.3f:0);dl[dp]=m+(delayOn?echo*.38f:0);dr[dp]=v;dp=(dp+1)%24000;if(spaceOn)v=(v+echo*.12f)*.94f;v=tanhf(v*1.25f)*.72f;out[i*2]=out[i*2+1]=v;clockSamples++;}}
+if(env[3]>.0005f){float ph=phase[3];float fm=sinf(ph+sinf(ph*2.0f)*warp*5.0f);float saw=2.0f*(ph/6.2831853f)-1.0f;float tri=2.0f/3.1415926f*asinf(sinf(ph));float tone=fm*(1.0f-character*.55f)+saw*(character*.28f)+tri*(character*.27f);float sub=sinf(ph*.5f)*fat*.65f;m+=(tone+sub)*env[3]*.62f*level[3];phase[3]+=6.28318f*synthFreq/48000;env[3]*=.99972f;}filterState+=(m-filterState)*std::max(.002f,std::min(.99f,cutoff));m=filterState;
+float drive=1.0f+crunch*11.0f;if(driveOn)drive*=1.6f;m=tanhf(m*drive)/(1.0f+crunch*.65f);float echo=dl[dp];float v=m+(delayOn?echo*.3f:0);dl[dp]=m+(delayOn?echo*.38f:0);dr[dp]=v;dp=(dp+1)%24000;if(spaceOn||space>.01f)v=(v+echo*space*.32f)*(.98f-space*.12f);v=tanhf(v*1.25f)*.72f;out[i*2]=out[i*2+1]=v;clockSamples++;}}
 static void box(SDL_Renderer*r,int x,int y,int w,int h,int a,int b,int c){SDL_SetRenderDrawColor(r,a,b,c,255);SDL_Rect q{x,y,w,h};SDL_RenderFillRect(r,&q);}
 static void edge(SDL_Renderer*r,int x,int y,int w,int h,int a,int b,int c){SDL_SetRenderDrawColor(r,a,b,c,255);SDL_Rect q{x,y,w,h};SDL_RenderDrawRect(r,&q);}
 static const char* glyph(char c){switch(c){
