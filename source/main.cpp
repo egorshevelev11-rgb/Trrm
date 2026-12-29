@@ -8,7 +8,8 @@ static constexpr int W=1280,H=720,N=4,S=16;
 static bool pat[N][S]{},notes[12][S]{},playing=false,delayOn=false,driveOn=true,spaceOn=false;
 static int bpm=145,page=0,selected=0,noteLength=2,dragStart=-1,dragRow=-1;
 static float level[N]={.9f,.75f,.55f,.85f},env[N]{},phase[N]{},cutoff=.85f,filterState=0,synthFreq=110;static int soundType[N]={0,0,0,0};
-static float character=.48f,warp=.22f,fat=.62f,crunch=.18f,space=.25f,air=.35f;static uint64_t noteOff=0;\nstatic float touchSX=0,touchSY=0;static bool touchHeld=false,touchKnob=false;
+static float character=.48f,warp=.22f,fat=.62f,crunch=.18f,space=.25f,air=.35f;static uint64_t noteOff=0;
+static float touchSX=0,touchSY=0;static bool touchHeld=false,touchKnob=false;
 static SDL_AudioDeviceID dev=0;static uint64_t clockSamples=0;static int last=-1;static uint32_t rng=0x12345678;
 static float dl[24000]{},dr[24000]{};static unsigned dp=0;
 static float noise(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return(float)(int32_t)rng/2147483648.f;}
