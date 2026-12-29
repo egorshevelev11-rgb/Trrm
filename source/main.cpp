@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <sys/stat.h>
 static constexpr int W=1280,H=720,N=4,S=16;
 static bool pat[N][S]{},notes[N][12][S]{},muted[N]{},playing=false,delayOn=false,driveOn=true,spaceOn=false;
